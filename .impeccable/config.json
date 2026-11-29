@@ -1,0 +1,32 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-11-29T14:44:24.292Z",
+        "reason": "Claude: Instrument Sans is the public site's existing brand font (index.html @font-face); user asked the admin to match the current site style"
+      },
+      {
+        "rule": "wide-tracking",
+        "value": "*",
+        "files": [
+          "admin.html"
+        ],
+        "createdAt": "2026-11-29T14:44:24.515Z",
+        "reason": "Claude: .06em tracking is on the 11px vertical lanyard label, copied from the public site hero pass; not body text"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "admin.html"
+        ],
+        "createdAt": "2026-11-29T14:44:24.663Z",
+        "reason": "Claude: flagged elements are the lanyard strap and the pass stage, which hang flush from the top edge by design (same object as the public hero)"
+      }
+    ]
+  }
+}
