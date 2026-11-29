@@ -552,8 +552,9 @@
        admin → "Show / Hide" (Individual Tags). Missing category = all shown. */
     fazal_hidden: {},
 
-    // SHA-256 of "fazal2026" — CHANGE THIS in admin Security before deploy.
-    fazal_admin_hash: '5e9c0a3f1c2c3e7e0a3b8d8b9f8b6f4a1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f'
+    // Local-mode admin password hash. Empty means none is set yet: admin.html
+    // asks for a new password on first visit. (Cloud mode uses Supabase Auth.)
+    fazal_admin_hash: ''
   };
 
   /* ---------- Store API ---------- */

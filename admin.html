@@ -422,6 +422,7 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
             <button class="pw-toggle" type="button" id="pwToggle" aria-label="Show password" aria-pressed="false"><span data-icon="eye"></span></button></div>
           <p class="caps" id="capsNote" hidden><span data-icon="alert"></span>Caps Lock is on</p>
         </div>
+        <div class="field hidden" id="confirmField"><label for="pw2">Confirm password</label><input type="password" id="pw2" autocomplete="new-password"></div>
       </div>
       <button class="btn btn-gold btn-block" id="loginBtn" type="submit"><span id="loginBtnIcon" hidden data-icon="loader"></span><span id="loginBtnLabel">Sign in</span></button>
       <div class="login-err" id="loginErr" role="alert"></div>
@@ -466,7 +467,7 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="data.js?v=20261129b"></script>
+<script src="data.js?v=20261129c"></script>
 <script>
 (function () {
   'use strict';
@@ -550,6 +551,31 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
     $('emailField').classList.remove('hidden');
     $('loginLede').textContent = 'Use your admin email and password. What you save goes live straight away.';
   }
+  /* Local mode has no built-in password: the first visit asks you to create one.
+     Hashes listed here are old defaults that shipped in earlier versions; a browser
+     still using one is asked to set a new password too. */
+  var UNSAFE_HASHES = ['5e9c0a3f1c2c3e7e0a3b8d8b9f8b6f4a1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f',
+                       'caf4346b968c185dce13d7145fa1bc1cc21e6460a66796f93d9baebc0fc49893'];
+  // Store.init saves defaults JSON-encoded, so the hash may arrive wrapped in quotes.
+  function storedHash() {
+    var v = localStorage.getItem('fazal_admin_hash');
+    try { v = JSON.parse(v); } catch (e) {}
+    return typeof v === 'string' ? v : null;
+  }
+  function hasLocalPassword() {
+    var h = storedHash();
+    return !!h && /^[0-9a-f]{64}$/.test(h) && UNSAFE_HASHES.indexOf(h) < 0;
+  }
+  var SETUP = !CLOUD && !hasLocalPassword();
+  var MIN_PW = 8;
+  if (SETUP) {
+    sessionStorage.removeItem(SESSION_KEY);
+    $('loginForm').querySelector('h1').textContent = 'Create a password';
+    $('loginLede').textContent = 'This browser has no admin password yet. Choose one with at least ' + MIN_PW + ' characters; you will use it to sign in here.';
+    $('confirmField').classList.remove('hidden');
+    $('pw').setAttribute('autocomplete', 'new-password');
+    $('loginBtnLabel').textContent = 'Create password';
+  }
   $('factMode').textContent = CLOUD ? 'Cloud' : 'This browser';
   $('sideMode').innerHTML = CLOUD ? '<i></i>Live on cloud' : '<i class="off"></i>Saved in this browser';
   (function lastSignIn() {
@@ -590,7 +616,7 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
   function setBusy(on) {
     $('loginBtn').disabled = on;
     $('loginBtnIcon').hidden = !on;
-    $('loginBtnLabel').textContent = on ? 'Signing in…' : 'Sign in';
+    $('loginBtnLabel').textContent = on ? (SETUP ? 'Saving…' : 'Signing in…') : (SETUP ? 'Create password' : 'Sign in');
   }
   function loginError(msg, focusId) {
     var errEl = $('loginErr'), form = $('loginForm');
@@ -634,10 +660,19 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
       }
       return;
     }
+    if (SETUP) {
+      if (pw.length < MIN_PW) return loginError('Use at least ' + MIN_PW + ' characters.');
+      if (pw !== $('pw2').value) return loginError('The two passwords don’t match.', 'pw2');
+      setBusy(true);
+      localStorage.setItem('fazal_admin_hash', await Util.sha256(pw));
+      SETUP = false;
+      sessionStorage.setItem(SESSION_KEY, 'true'); logAttempt(true); await showApp(true);
+      return;
+    }
     if (!pw) return loginError('Enter your password.');
     setBusy(true);
     var hash = await Util.sha256(pw);
-    var stored = storedHash() || Store.defaults.fazal_admin_hash;
+    var stored = storedHash();
     if (hash === stored) { sessionStorage.setItem(SESSION_KEY, 'true'); logAttempt(true); await showApp(true); }
     else { setBusy(false); logAttempt(false); $('pw').value = ''; loginError('That password is not right. Try again.'); }
   }
@@ -658,22 +693,6 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
     await Store.signOut(); sessionStorage.removeItem(SESSION_KEY); location.reload();
   });
   setTimeout(function () { var f = CLOUD ? $('email') : $('pw'); if (f && $('login').style.display !== 'none') f.focus({ preventScroll: true }); }, reduceMotion ? 0 : 400);
-
-  // Store.init saves defaults JSON-encoded, so the hash may arrive wrapped in quotes.
-  function storedHash() {
-    var v = localStorage.getItem('fazal_admin_hash');
-    try { v = JSON.parse(v); } catch (e) {}
-    return typeof v === 'string' ? v : null;
-  }
-  // Local-mode only: ensure a REAL SHA-256 hash of the default password "fazal2026".
-  if (!CLOUD) {
-    (function ensureRealHash() {
-      var stored = storedHash();
-      if (stored === null || stored === Store.defaults.fazal_admin_hash) {
-        Util.sha256('fazal2026').then(function (h) { localStorage.setItem('fazal_admin_hash', h); });
-      }
-    })();
-  }
 
   // Restore an existing session on load.
   (async function restoreSession() {
@@ -1697,7 +1716,7 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
       (log.length ? log.map(function (l) { return '<div class="row-item"><div class="info"><strong style="color:' + (l.result === 'Pass' ? 'var(--emerald)' : 'var(--red)') + '">' + l.result + '</strong><small>' + new Date(l.ts).toLocaleString() + '</small></div></div>'; }).join('') : '<p class="muted">No logins recorded.</p>') + '</div>';
     document.getElementById('changePw').addEventListener('click', async function () {
       var pw = val('sec_pw'), pw2 = val('sec_pw2');
-      if (pw.length < 6) return toast('❌ Min 6 characters');
+      if (pw.length < MIN_PW) return toast('❌ Use at least ' + MIN_PW + ' characters');
       if (pw !== pw2) return toast('❌ Passwords do not match');
       if (CLOUD) {
         var r = await Store.updatePassword(pw);

@@ -35,8 +35,9 @@ python -m http.server 8080
 ## Admin panel
 
 - Open `admin.html`
-- **Default password: `fazal2026`** — change it immediately under **🔒 Security**
-- Auth uses SHA-256 (`crypto.subtle`); only the hash is stored, never the plain password
+- **Cloud mode** (Supabase configured in `data.js`): sign in with your Supabase admin email and password
+- **Local mode** (no Supabase): there is no default password. The first visit asks you to create one (at least 8 characters); change it later under Security
+- Local passwords are stored as a SHA-256 hash (`crypto.subtle`), never in plain text, and are left out of backup files
 - All content is editable: Profile/Stats, Roles, Experience, Case Studies, Events (17 pre-loaded), Projects, KOL Network, Community, Social Links, Affiliates, Testimonials (3 pre-loaded), Content/YouTube, Keywords, Inquiries inbox, Site Settings, Security
 - Changes save to `localStorage`; **reload the public site** to see them
 - **Backup/Restore** and **Reset to Defaults** live under ⚙️ Site Settings
