@@ -37,7 +37,16 @@
      content changes; on load, a version mismatch re-seeds the cached content
      keys from DEFAULTS so everyone picks up the update. Format: date + note.
      ===================================================================== */
-  var DATA_VERSION = '2026-11-28e-audit';
+  var DATA_VERSION = '2026-11-29a-cloud-cutoff';
+
+  /* Cloud rows saved BEFORE this moment are ignored, so an old Supabase copy
+     can't overwrite newer DEFAULTS. This matters when the project comes back
+     from a pause: on 2026-11-29 its rows dated from July 2026 and would have
+     rolled the site back four months. Admin edits saved after this time still
+     apply. When you ship new DEFAULTS content and want it to beat existing
+     cloud rows, move this forward along with DATA_VERSION, or re-sync the cloud
+     from admin. */
+  var CLOUD_MIN_UPDATED_AT = '2026-11-29T00:00:00Z';
 
   var sb = null, cloudEnabled = false;
   try {
@@ -651,7 +660,8 @@
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2000);
     try {
-      var r = await fetch(SUPABASE_URL + '/rest/v1/site_content?select=key,value', {
+      var r = await fetch(SUPABASE_URL + '/rest/v1/site_content?select=key,value&updated_at=gte.' +
+          encodeURIComponent(CLOUD_MIN_UPDATED_AT), {
         headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY },
         signal: ctrl ? ctrl.signal : undefined
       });

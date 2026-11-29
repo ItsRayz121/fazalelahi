@@ -1,0 +1,8 @@
+{
+  "name": "fazal-elahi-site",
+  "private": true,
+  "description": "Static site. This file exists only for the api/ keep-alive function's dependency.",
+  "dependencies": {
+    "@vercel/schedules": "^0.0.3"
+  }
+}
