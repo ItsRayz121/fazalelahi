@@ -606,13 +606,15 @@
 
     exportAll() {
       const out = {};
-      Object.keys(DEFAULTS).forEach(function (k) { out[k] = Store.get(k); });
+      // The admin password hash is never put in a backup file.
+      Object.keys(DEFAULTS).forEach(function (k) { if (k !== 'fazal_admin_hash') out[k] = Store.get(k); });
       return out;
     },
 
     importAll(obj) {
       Object.keys(obj).forEach(function (k) {
-        if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) {
+        // Never let a backup overwrite the admin password hash.
+        if (Object.prototype.hasOwnProperty.call(DEFAULTS, k) && k !== 'fazal_admin_hash') {
           localStorage.setItem(k, JSON.stringify(obj[k]));
         }
       });
