@@ -467,7 +467,7 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="data.js?v=20261129c"></script>
+<script src="data.js?v=20261203a"></script>
 <script>
 (function () {
   'use strict';
@@ -599,7 +599,7 @@ label.media-up{margin:0;cursor:pointer;font-weight:500}
     }
     swap();
     if (CLOUD) {
-      await Store.bootstrap();
+      await Store.bootstrap({ wait: true });
       try {
         var cnt = await Store.cloudCount();
         if (cnt === 0) { var r = await Store.syncAllToCloud(); toast((r.ok ? 'Cloud initialized: ' : '❌ Cloud setup failed: ') + r.msg); }

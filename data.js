@@ -657,26 +657,38 @@
   // network errors, so an unreachable project (DNS gone, paused) used to hold the
   // render for the full timeout on every visit. A plain fetch fails in milliseconds
   // when the host is gone, and still waits up to the cap for a slow-but-alive one.
-  Store.bootstrap = async function () {
+  // The render waits at most 2s. A slower response is not thrown away: it keeps
+  // loading in the background and is cached, so the next load shows it. (Aborting
+  // at 2s meant a visitor whose round trip is always over 2s, common on mobile,
+  // never received the admin's edits.) A hard cap still stops a hung request.
+  // opts.wait (admin panel): wait for the full response instead, so the editor
+  // starts from fresh cloud data and a late response can't overwrite a save.
+  Store.bootstrap = async function (opts) {
     Store.init();
     if (!cloudEnabled) return;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2000);
-    try {
-      var r = await fetch(SUPABASE_URL + '/rest/v1/site_content?select=key,value&updated_at=gte.' +
-          encodeURIComponent(CLOUD_MIN_UPDATED_AT), {
-        headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY },
-        signal: ctrl ? ctrl.signal : undefined
-      });
+    var hardCap = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
+    var load = fetch(SUPABASE_URL + '/rest/v1/site_content?select=key,value&updated_at=gte.' +
+        encodeURIComponent(CLOUD_MIN_UPDATED_AT), {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY },
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      var rows = await r.json();
+      return r.json();
+    }).then(function (rows) {
       (Array.isArray(rows) ? rows : []).forEach(function (row) {
         localStorage.setItem(row.key, JSON.stringify(row.value));
       });
-    } catch (e) {
-      console.warn(e && e.name === 'AbortError' ? 'Cloud slow — rendered from local, will refresh next load'
-        : 'Cloud read failed — using local cache', (e && e.message) || e);
-    } finally { clearTimeout(timer); }
+    }).catch(function (e) {
+      console.warn('Cloud read failed — using local cache', (e && e.message) || e);
+    }).then(function () { clearTimeout(hardCap); });
+    if (opts && opts.wait) { await load; return; }
+    var slow = false, waitTimer;
+    await Promise.race([load, new Promise(function (res) {
+      waitTimer = setTimeout(function () { slow = true; res(); }, 2000);
+    })]);
+    clearTimeout(waitTimer);
+    if (slow) console.info('Cloud slow — rendered from local cache; the cloud copy is cached for the next load');
   };
 
   // Upload every content key to the cloud (used to seed an empty project / manual resync).
