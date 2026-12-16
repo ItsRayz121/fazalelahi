@@ -129,6 +129,16 @@
     if (/^assets\/events\/.+\.(jpe?g|png)$/i.test(src) && !/-t\.jpg$/i.test(src)) return src.replace(/\.(jpe?g|png)$/i, '-t.jpg');
     return Util.imageUrl(src);
   }
+  // Large slots use the "-m.jpg" twin (1100px); fall back to the original.
+  function medSrc(src) {
+    if (/^assets\/events\/.+\.(jpe?g|png)$/i.test(src) && !/-[tm]\.jpg$/i.test(src)) return src.replace(/\.(jpe?g|png)$/i, '-m.jpg');
+    return Util.imageUrl(src);
+  }
+  function imgM(src, alt, extra) {
+    var m = medSrc(src), full = Util.imageUrl(src);
+    return '<img src="' + esc(m) + '"' + (m !== full ? ' data-full="' + esc(full) + '" onerror="this.onerror=null;this.src=this.dataset.full"' : '') +
+      ' alt="' + esc(alt) + '" loading="lazy" decoding="async"' + (extra || '') + '>';
+  }
   function imgTag(src, alt, extra) {
     var t = thumbSrc(src), full = Util.imageUrl(src);
     return '<img src="' + esc(t) + '"' + (t !== full ? ' data-full="' + esc(full) + '" onerror="this.onerror=null;this.src=this.dataset.full"' : '') +
@@ -166,7 +176,7 @@
   if (tags.length) $('tagCloud').innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
 
   /* ---------- Stats ---------- */
-  $('statsGrid').innerHTML = visible(p.stats).map(function (s) {
+  if ($('statsGrid')) $('statsGrid').innerHTML = visible(p.stats).map(function (s) {
     return '<div class="stat"><div class="stat-v" data-count="' + esc(s.value) + '">' + esc(s.value) + '</div><div class="stat-l">' + esc(s.label) + '</div></div>';
   }).join('');
 
@@ -196,7 +206,7 @@
   }).join('');
 
   /* ---------- Roles ---------- */
-  $('rolesGrid').innerHTML = visible(Store.get('fazal_roles')).map(function (r) {
+  if ($('rolesGrid')) $('rolesGrid').innerHTML = visible(Store.get('fazal_roles')).map(function (r) {
     return '<div class="role"><span class="role-ic">' + roleIcon(r.title) + '</span><div><h3>' + esc(noEmoji(r.title)) + '</h3><p>' + esc(r.desc) + '</p></div></div>';
   }).join('');
 
@@ -217,6 +227,8 @@
     'AoEOZwi4HoI': 'Open a USD Visa crypto card for $0 (SpendNet guide)',
     'Xr2vICC9sFI': 'Mypal crypto card review: spend USDT worldwide'
   };
+  // Thumbnail fallback: the HD file first, then smaller ones YouTube may have.
+  window.ytNext = function (img) { var l = (img.getAttribute('data-alt') || '').split(' ').filter(Boolean); if (!l.length) return; img.src = l.shift(); img.setAttribute('data-alt', l.join(' ')); };
   function ytId(v) {
     v = String(v || '').trim(); if (!v || /\[/.test(v)) return null;
     var m = v.match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);
@@ -227,7 +239,7 @@
     $('videos').innerHTML = vids.map(function (id) {
       var t = VIDEO_TITLES[id] || 'Watch on YouTube';
       return '<a class="video-card" href="https://www.youtube.com/watch?v=' + id + '" ' + ext + ' aria-label="' + esc(t) + ' (opens YouTube)">' +
-        '<span class="frame"><img src="https://i.ytimg.com/vi/' + id + '/hqdefault.jpg" alt="" loading="lazy" decoding="async">' +
+        '<span class="frame"><img src="https://i.ytimg.com/vi/' + id + '/maxresdefault.jpg" data-alt="https://i.ytimg.com/vi/' + id + '/sddefault.jpg https://i.ytimg.com/vi/' + id + '/hqdefault.jpg" alt="" loading="lazy" decoding="async" onload="if(this.naturalWidth<=120)ytNext(this)" onerror="ytNext(this)">' +
         '<span class="mv-play">' + LI.play + '</span></span><span class="vt">' + esc(t) + '</span></a>';
     }).join('');
   } else $('videos').style.display = 'none';
@@ -264,49 +276,63 @@
   }
 
   /* ---------- Experience ---------- */
+  var ARROW = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6 14 14 6M7.5 6H14v6.5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   $('expList').innerHTML = visible(Store.get('fazal_experience')).map(function (e) {
     var on = /active/i.test(e.status);
-    var when = clean(e.start) ? esc(e.start) + ' – ' + esc(clean(e.end) || 'Present') : (on ? 'Current role' : '');
-    var name = liveUrl(e.url) ? '<a href="' + esc(clean(e.url)) + '" ' + ext + '>' + esc(e.company) + '</a>' : esc(e.company);
-    return '<article class="exp"><div class="exp-when">' + when + '</div>' +
-      '<div class="exp-body"><h3 class="exp-name">' + orgLogo(e.company) + '<span>' + name + '</span></h3><p class="exp-role">' + esc(e.role) + '</p>' +
-      '<ul class="exp-metrics">' + (e.metrics || []).map(function (m) { return '<li>' + esc(noEmoji(m)) + '</li>'; }).join('') + '</ul>' +
-      (clean(e.desc) ? '<details class="more"><summary>What I did ' + LI.plus + '</summary><p>' + esc(e.desc) + '</p></details>' : '') + '</div>' +
-      '<span class="status' + (on ? ' on' : '') + '"><i></i>' + esc(on ? 'Current' : e.status) + '</span></article>';
+    var when = clean(e.start) ? esc(e.start) + ' – ' + esc(clean(e.end) || 'Present') : (on ? 'Now' : 'Earlier');
+    var url = liveUrl(e.url) ? clean(e.url) : '';
+    return '<div class="trow' + (url ? ' trow--link' : '') + '" role="row"' + '><div class="ov" aria-hidden="true"></div>' +
+      '<div class="c1" role="cell"><span>' + when + '</span></div>' +
+      '<div class="c2" role="cell"><span class="exp-co">' + orgLogo(e.company, 'exp-logo') + esc(e.company) + '</span><span class="exp-r-ph">' + esc(e.role) + '</span></div>' +
+      '<div class="c3" role="cell"><span>' + esc(e.role) + '</span>' + (clean(e.desc) ? '<span class="exp-desc">' + esc(clean(e.desc)) + '</span>' : '') + '</div>' +
+      '<div class="c4" role="cell"><span class="status' + (on ? ' on' : '') + '"><i></i>' + esc(on ? 'Current' : e.status) + '</span></div>' +
+      '<div class="c5" role="cell">' + (url ? '<a class="trow-a" href="' + esc(url) + '" ' + ext + ' aria-label="' + esc(e.company) + ' website">' + ARROW + '</a>' : '') + '</div>' +
+      '</div>';
   }).join('');
 
   /* ---------- Case studies ---------- */
   var openEventByTitle = function () {};
-  // Real photos from events that belong to a case (matched by name) act as proof.
-  function proofFor(name) {
-    var key = String(name || '').toLowerCase().trim(); if (!key) return '';
-    var evs = visible(Store.get('fazal_gallery')).filter(function (g) {
+  function caseEvents(name) {
+    var key = String(name || '').toLowerCase().trim(); if (!key) return [];
+    return visible(Store.get('fazal_gallery')).filter(function (g) {
       return String(g.title || '').toLowerCase().indexOf(key) > -1 && (g.media || []).some(function (m) { return m.type !== 'video'; });
-    }).slice(0, 4);
-    if (!evs.length) return '';
-    var cities = [];
-    evs.forEach(function (g) { var c = String(g.location || '').split(',')[0].trim(); if (c && c !== 'Pakistan' && cities.indexOf(c) < 0) cities.push(c); });
-    return '<div class="proof"><p class="proof-l">On the ground' + (cities.length ? ': ' + esc(name) + ' events in ' + esc(cities.join(', ')) : '') + '</p><div class="proof-row">' +
-      evs.map(function (g) {
-        var img = (g.media || []).filter(function (m) { return m.type !== 'video'; })[0];
-        return '<button type="button" class="proof-ph" data-ev="' + esc(g.title) + '" aria-label="Photos: ' + esc(noEmoji(g.title)) + '">' + imgTag(img.src, '') + '</button>';
-      }).join('') + '</div></div>';
+    });
+  }
+  function photoBtn(g, cls) {
+    var img = (g.media || []).filter(function (m) { return m.type !== 'video'; })[0];
+    return '<button type="button" class="savoir__photo proof-ph' + (cls || '') + '" data-ev="' + esc(g.title) + '" aria-label="Photos: ' + esc(noEmoji(g.title).replace(/\s+—\s+/, ', ')) + '">' +
+      imgM(img.src, '', ' width="720" height="720"') + '<span class="proof-cap">' + esc(noEmoji(g.title).replace(/^CreatorX\s+/, '').replace(/\s+—\s+/, ', ')) + '</span></button>';
+  }
+  // "10K" -> roller markup whose digits roll into place when seen
+  function roller(v) {
+    var m = String(v).trim().match(/^([\d.,]*\d)(.*)$/); if (!m) return esc(v);
+    return '<span class="roller" data-check-ignore="digits outside the one-line mask are clipped" data-value="' + esc(m[1].replace(/[.,]/g, '')) + '" data-shown="' + esc(m[1]) + '" aria-hidden="true"><span class="suf">' + esc(m[2].trim()) + '</span></span>' +
+      '<span class="sr-only">' + esc(v) + '</span>';
   }
   $('caseList').innerHTML = visible(Store.get('fazal_casestudies')).map(function (c) {
     var tp = String(c.title || '').split(/\s+[—–-]\s+/), cname = tp[0], cstat = tp.slice(1).join(' — ');
-    var cm = cstat.match(/^([\d.,]+\s*[KMB]?\+?)\s*(?:→|->|to)\s*([\d.,]+\s*[KMB]?\+?)/i);
-    var statHTML = cm ? esc(cm[1].trim()) + '<span class="arr">→</span>' + esc(cm[2].trim()) : esc(cstat);
-    return '<article class="case"><div><p class="case-badge">' + esc(c.badge) + '</p><h3 class="exp-name">' + orgLogo(cname) + '<span>' + esc(cname) + '</span></h3>' +
-      (cstat ? '<p class="case-stat">' + statHTML + '</p>' : '') + '</div>' +
-      '<div><ul class="metrics">' + (c.metrics || []).map(function (m) { return '<li>' + esc(noEmoji(m)) + '</li>'; }).join('') + '</ul>' +
-      '<details class="more"><summary>Challenge, strategy, results ' + LI.plus + '</summary>' +
+    var cm = cstat.match(/^([\d.,]+\s*[KMB]?\+?)\s*(?:→|->|to)\s*([\d.,]+\s*[KMB]?\+?)\s*(.*)$/i);
+    var statHTML = cm ? '<span class="cs-fig">' + roller(cm[1].replace(/\s+/g, '')) + '<svg class="arr" viewBox="0 0 48 24" aria-hidden="true"><path d="M2 12h42M34 3l10 9-10 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' + roller(cm[2].replace(/\s+/g, '')) + '</span>' +
+      (cm[3] ? '<span class="cs-what">' + esc(cm[3]) + '</span>' : '') : '<span class="cs-what">' + esc(cstat) + '</span>';
+    var tiles = (c.metrics || []).map(function (m) {
+      m = noEmoji(m); var t = m.match(/^([\d.,]+\s*[KMB]?\+?)\s+(.+)$/);
+      if (t && /^to\s/i.test(t[2])) return '<div class="chiffre chiffre--word"><b>' + esc(t[2].replace(/^to\s+/i, '')) + '</b><span>' + (parseFloat(t[1].replace(/,/g, '')) === 0 ? 'From zero' : 'From ' + esc(t[1])) + '</span></div>';
+      return t ? '<div class="chiffre"><b>' + esc(t[1]) + '</b><span>' + esc(t[2]) + '</span></div>' : '<div class="chiffre chiffre--word"><b>' + esc(m.split(' ')[0]) + '</b><span>' + esc(m.split(' ').slice(1).join(' ')) + '</span></div>';
+    }).join('');
+    var evs = caseEvents(cname), photos = evs.slice(0, 2);
+    var grille = '<div class="savoir__grille' + (photos.length === 0 ? ' no-photos' : photos.length === 1 ? ' one-photo' : '') + '" data-apparait style="--monte:34px;--duree:.8s;--attente:.13s">' +
+      (photos[0] ? photoBtn(photos[0]) : '') + '<div class="savoir__chiffres">' + tiles + '</div>' + (photos[1] ? photoBtn(photos[1], ' savoir__photo--2') : '') + '</div>';
+    var cities = evs.map(function (g) { return String(g.location || '').split(',')[0].trim(); }).filter(function (x, i, a) { return x && x !== 'Pakistan' && a.indexOf(x) === i; }).join(', ');
+    var more = evs.length > 2 ? '<p class="proof-more">On the ground: ' + esc(cname) + ' events' + (cities ? ' in ' + esc(cities) : '') + '. <button type="button" class="link" data-ev="' + esc(evs[2].title) + '">See more photos</button></p>' : '';
+    return '<article class="case"><div class="case-top" data-apparait style="--monte:30px;--duree:.72s"><p class="case-badge">' + esc(c.badge) + '</p>' +
+      '<h3 class="exp-name">' + orgLogo(cname) + '<span>' + esc(cname) + '</span></h3><p class="case-stat">' + statHTML + '</p></div>' + grille +
+      '<div class="case-foot"><details class="more"><summary>Challenge, strategy, results ' + LI.plus + '</summary>' +
       '<p class="case-block"><strong>Challenge.</strong> ' + esc(c.challenge) + '</p>' +
       '<p class="case-block"><strong>Strategy.</strong> ' + esc(c.strategy) + '</p>' +
       '<p class="case-block"><strong>Results.</strong> ' + esc(c.results) + '</p></details>' +
-      (liveUrl(c.proofUrl) ? '<a class="link case-proof" href="' + esc(clean(c.proofUrl)) + '" ' + ext + '>See the proof</a>' : '') +
-      proofFor(cname) + '</div></article>';
+      (liveUrl(c.proofUrl) ? '<a class="link case-proof" href="' + esc(clean(c.proofUrl)) + '" ' + ext + '>See the proof</a>' : '') + more + '</div></article>';
   }).join('');
-  $('caseList').addEventListener('click', function (e) { var b = e.target.closest('.proof-ph'); if (b) openEventByTitle(b.getAttribute('data-ev')); });
+  $('caseList').addEventListener('click', function (e) { var b = e.target.closest('[data-ev]'); if (b) openEventByTitle(b.getAttribute('data-ev')); });
   // hero event prints open that event's photos; without JS they just jump to #events
   document.querySelectorAll('.print[data-ev]').forEach(function (a) {
     a.addEventListener('click', function (e) { e.preventDefault(); openEventByTitle(a.getAttribute('data-ev')); });
@@ -341,10 +367,12 @@
     function thumbOf(x) { return Util.imageUrl(x.thumb || x.photo || ''); }
     function fullOf(x) { return Util.imageUrl(x.photo || x.thumb || ''); }
     function nameOf(x) { return clean(x.name) ? x.name : 'Network connection'; }
-    wall.innerHTML = people.map(function (x, i) {
+    var SHOW = 11;
+    wall.innerHTML = people.slice(0, SHOW).map(function (x, i) {
       return '<button class="nt-chip" data-i="' + i + '" aria-label="' + esc(nameOf(x)) + '"><img src="' + esc(thumbOf(x)) + '" alt="" loading="lazy" decoding="async">' +
         (clean(x.name) ? '<span class="nt-tip">' + esc(x.name) + '</span>' : '') + '</button>';
-    }).join('');
+    }).join('') + (people.length > SHOW ? '<button class="nt-chip nt-more" data-i="' + SHOW + '" aria-label="See ' + (people.length - SHOW) + ' more people">' +
+      '<span class="nt-more-n">+' + (people.length - SHOW) + '</span><span class="nt-more-l">more</span></button>' : '');
     var modal = $('ntModal'), mPhoto = $('ntMPhoto'), mName = $('ntMName'), mRole = $('ntMRole'), mCount = $('ntMCount');
     var cur = 0, lastFocus = null;
     function show(i) {
@@ -373,191 +401,49 @@
     var svc = Store.get('fazal_services'); if (!svc) return;
     var svcDef = ((Store.defaults || {}).fazal_services || {}).intro;
     $('servicesIntro').textContent = (svc.intro && svc.intro !== svcDef) ? svc.intro : 'Two sides of my work: growing your project, and putting it in front of Pakistani crypto users.';
-    renderServiceWheel($('servicesGrid'), visible(svc.items), ((Store.defaults || {}).fazal_services || {}).items || []);
+    renderServiceCards($('servicesGrid'), visible(svc.items));
     $('servicesSteps').innerHTML = (svc.steps || []).map(function (st) {
       return '<li class="svc-step"><span class="svc-step-n">Step ' + esc(String(st.step).replace(/^0/, '')) + '</span><h4>' + esc(st.title) + '</h4><p>' + esc(st.desc) + '</p></li>';
     }).join('');
   })();
 
-  /* ---------- Service wheel ----------
-     Services ride a half circle around a hub; the one in focus shows its details.
-     Desktop/tablet: arc above the hub. Phones: hub on the left edge, services roll
-     top to bottom. Autoplays (pauses on hover/focus, off-screen, after a tap, or
-     with the pause button); no autoplay under reduced motion. Fewer than 3
-     services fall back to a plain list. */
-  function renderServiceWheel(host, items, defaults) {
+  /* ---------- Service cards ----------
+     Identical photo-top cards (one photo of Fazal doing that work), a fixed-height
+     description so the links line up, one link that pre-selects the contact topic.
+     A last card is the open door for anything that doesn't fit. */
+  function renderServiceCards(host, items) {
     if (!host) return;
-    var SVG = {
-      video: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h10A1.5 1.5 0 0 1 16 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 17.5z"/><path d="M16 10l5-3v10l-5-3"/>',
-      kol: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c2.4.2 4 1.7 4.5 4"/>',
-      growth: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-      region: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 3 2.6 15 0 18M12 3c-2.6 3-2.6 15 0 18"/>',
-      ambassador: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
-      generic: '<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12h16"/>'
-    };
-    // Contact-form topic each service pre-selects when its button is used
+    var PHOTO = { video: 'assets/events/creatorx-cbs/creatorx-cbs-5.jpg', kol: 'assets/events/creatorx-multan/creatorx-multan-4.jpg',
+      growth: 'assets/events/creatorx-cbs/creatorx-cbs-4.jpg', region: 'assets/events/creatorx-cbs/creatorx-cbs-3.jpg', ambassador: 'assets/events/lums/lums-1.jpg' };
+    var ALT = { video: 'Fazal presenting on stage at a CreatorX event', kol: 'Creators at the CreatorX Global KOL Meetup in Pakistan',
+      growth: 'A full room at a CreatorX community event', region: 'Group photo with the CreatorX Global KOL Meetup banner, Pakistan', ambassador: 'Fazal on a panel at LUMS, Lahore' };
     var TOPIC = { video: 'Content Collaboration', kol: 'KOL Management', growth: 'Business Development', region: 'Pakistan Regional Partnership', ambassador: 'Ambassador Program' };
-    function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (SVG[k] || SVG.generic) + '</svg>'; }
-    // Accessible name must contain the visible short label (WCAG 2.5.3)
-    function nameFor(s) {
-      var sh = shortOf(s), t = s.title || '';
-      function words(x) { return ' ' + x.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim() + ' '; }   // whole-word match
-      return words(t).indexOf(words(sh)) > -1 ? t : sh + ': ' + t;
-    }
-    function shortOf(s) {
-      if (s.short) return s.short;
-      var d = defaults.filter(function (x) { return x.title === s.title && x.short; })[0];
-      if (d) return d.short;
-      return String(s.title || '').split(/\s[—–-]\s|\s&\s|\sfor\s/)[0];
-    }
-    function pad(i) { return (i < 9 ? '0' : '') + (i + 1); }
-    function points(s) { return '<ul class="svc-points">' + (s.points || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
-    function cta(s) { return '<a class="btn btn-primary" href="#contact" data-topic="' + esc(TOPIC[s.icon] || '') + '">' + esc(s.cta || 'Get in touch') + '</a>'; }
-
+    host.innerHTML = items.map(function (s) {
+      var src = clean(s.photo) ? s.photo : (PHOTO[s.icon] || '');
+      return '<article class="service">' + (src ? imgM(src, ALT[s.icon] || '', ' width="720" height="480"') : '') +
+        '<div class="service__corps"><div class="service__haut"><h3>' + esc(s.title) + '</h3></div>' +
+        '<div class="service__bas"><p>' + esc(s.tagline) + '</p>' + ((s.points || []).length ? '<ul class="svc-points">' + s.points.map(function (x) { return '<li>' + esc(noEmoji(x)) + '</li>'; }).join('') + '</ul>' : '') + '</div>' +
+        '<a href="#contact" data-topic="' + esc(TOPIC[s.icon] || '') + '">' + esc(s.cta || 'Get in touch') + '</a></div></article>';
+    }).join('') +
+      '<article class="service service--ask"><div class="service__corps"><div class="service__haut"><h3>Not sure which fits?</h3></div>' +
+      '<div class="service__bas"><p>Tell me the goal and the market. I’ll suggest the mix that gets you there.</p>' +
+      '<ul class="ask-ways">' +
+        '<li><a href="' + esc(liveUrl(p.whatsapp) ? clean(p.whatsapp) : 'https://wa.me/923098336810') + '" ' + ext + '>' + ICON.whatsapp + '<span>WhatsApp<small>Quick questions and calls</small></span></a></li>' +
+        (p.email ? '<li><a href="mailto:' + esc(p.email) + '">' + LI.mail + '<span>Email<small>Best for proposals and briefs</small></span></a></li>' : '') +
+      '</ul></div>' +
+      '<a href="#contact" data-topic="Other">Discuss your project</a></div></article>';
     host.addEventListener('click', function (e) {
       var a = e.target.closest('a[data-topic]'); if (!a) return;
       var sel = $('f-type'), t = a.getAttribute('data-topic');
       if (sel && t && Array.prototype.some.call(sel.options, function (o) { return o.text === t; })) sel.value = t;
     });
-
-    var N = items.length;
-    if (N < 3) {
-      host.className = 'svc-list';
-      host.innerHTML = items.map(function (s) {
-        return '<article class="svc"><div><h3>' + esc(s.title) + '</h3><p class="svc-tag">' + esc(s.tagline) + '</p></div>' + points(s) + cta(s) + '</article>';
-      }).join('');
-      return;
-    }
-
-    var SLOTS = N * Math.max(1, Math.ceil(10 / N)), STEP = 360 / SLOTS, REACH = Math.min(2, Math.floor((N - 1) / 2));
-    var nodes = '';
-    for (var k = 0; k < SLOTS; k++) {
-      var it = items[k % N];
-      nodes += '<button type="button" class="svc-node" data-slot="' + k + '" aria-label="' + esc(nameFor(it)) + '">' +
-        '<svg class="svc-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="34"/></svg>' +
-        '<span class="svc-dot">' + svg(it.icon) + '</span><span class="svc-lbl" aria-hidden="true">' + esc(shortOf(it)) + '</span></button>';
-    }
-    var panels = items.map(function (s, i) {
-      return '<article class="svc-panel"' + (i ? ' hidden' : '') + '><h3>' + esc(s.title) + '</h3><p class="svc-tag">' + esc(s.tagline) + '</p>' + points(s) + '</article>';
-    }).join('');
-    function ic(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>'; }
-    host.className = 'svc-orbit';
-    host.setAttribute('role', 'region');
-    host.setAttribute('aria-roledescription', 'carousel');
-    host.setAttribute('aria-label', 'Services');
-    host.innerHTML =
-      '<div class="svc-stage"><div class="svc-arc"></div><div class="svc-arc in"></div><div class="svc-wheel">' + nodes + '</div>' +
-      '<div class="svc-hub" aria-hidden="true"><div><span class="svc-hub-n"></span><span class="svc-hub-t"></span></div></div></div>' +
-      '<div class="svc-detail"><div aria-live="off">' + panels + '</div><div class="svc-ctrl">' +
-      '<button type="button" class="svc-ib" data-go="-1" aria-label="Previous service">' + ic('<path d="M15 6l-6 6 6 6"/>') + '</button>' +
-      '<button type="button" class="svc-ib" data-go="1" aria-label="Next service">' + ic('<path d="M9 6l6 6-6 6"/>') + '</button>' +
-      '<button type="button" class="svc-ib" data-pause aria-label="Pause rotation">' + ic('<path class="pause" d="M9 6v12M15 6v12"/><path class="play" d="M8 5.5v13l10.5-6.5z"/>') + '</button>' +
-      '<span class="sp"></span><span class="svc-cta"></span></div></div>';
-
-    var stage = host.querySelector('.svc-stage'), wheel = host.querySelector('.svc-wheel');
-    var btns = Array.prototype.slice.call(wheel.children), panelEls = host.querySelectorAll('.svc-panel');
-    var hubN = host.querySelector('.svc-hub-n'), hubT = host.querySelector('.svc-hub-t'), ctaBox = host.querySelector('.svc-cta');
-    var pauseBtn = host.querySelector('[data-pause]'), live = host.querySelector('[aria-live]');
-    var phone = window.matchMedia('(max-width: 760px)');
-    var pos = 0, dir = 1, active = -1, CIRC = 213.6;
-
-    function slotOf() { return ((pos % SLOTS) + SLOTS) % SLOTS; }
-    function dist(slot, top) { return ((slot - top + SLOTS + SLOTS / 2) % SLOTS) - SLOTS / 2; }
-    function layout() {
-      var vert = phone.matches, w = stage.clientWidth;
-      if (vert !== stage.classList.contains('vert')) {
-        // Orientation flip: apply without the .9s spin, then restore transitions
-        stage.classList.add('snap');
-        requestAnimationFrame(function () { requestAnimationFrame(function () { stage.classList.remove('snap'); }); });
-      }
-      stage.classList.toggle('vert', vert);
-      dir = vert ? -1 : 1;   // phones roll top to bottom
-      var R = vert ? Math.max(118, Math.min(200, w * 0.42)) : Math.max(140, Math.min(250, w / 2 - 64));
-      stage.style.setProperty('--R', R + 'px');
-      btns.forEach(function (b) { b.style.setProperty('--a', (+b.dataset.slot * STEP * dir) + 'deg'); });
-      paint();
-    }
-    function paint() {
-      var top = slotOf(), i = top % N;
-      stage.style.setProperty('--rot', (-pos * STEP * dir) + 'deg');
-      btns.forEach(function (b) {
-        var d = dist(+b.dataset.slot, top), far = Math.abs(d) > REACH;
-        b.classList.toggle('on', d === 0);
-        b.classList.toggle('far', far);
-        b.tabIndex = far ? -1 : 0;
-        b.setAttribute('aria-hidden', far ? 'true' : 'false');
-        if (d === 0) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-      });
-      if (i !== active) {
-        if (active > -1) panelEls[active].hidden = true;
-        panelEls[i].hidden = false;
-        panelEls[i].classList.remove('in'); void panelEls[i].offsetWidth; panelEls[i].classList.add('in');
-        active = i;
-        hubN.innerHTML = pad(i) + '<span> of ' + pad(N - 1) + '</span>';
-        hubT.textContent = shortOf(items[i]);
-        ctaBox.innerHTML = cta(items[i]);
-      }
-    }
-
-    // Autoplay: a requestAnimationFrame timer that also fills the focus ring
-    var DUR = 4800, t = 0, last = null, hover = false, focused = false, seen = false, raf = 0;
-    var stopped = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function setStopped(v) {
-      stopped = v; t = 0;
-      host.classList.toggle('paused', v);
-      pauseBtn.setAttribute('aria-label', v ? 'Play rotation' : 'Pause rotation');
-      live.setAttribute('aria-live', v ? 'polite' : 'off');
-      ring(0); run();
-    }
-    function ring(p) { var c = wheel.querySelector('.svc-node.on .svc-ring circle'); if (c) c.style.strokeDashoffset = CIRC * (1 - p); }
-    function live_() { return !stopped && !hover && !focused && seen; }
-    // Only keep the loop alive while the wheel is actually counting down
-    function run() { if (!raf && live_()) { last = null; raf = requestAnimationFrame(frame); } }
-    function frame(now) {
-      if (!live_()) { raf = 0; return; }
-      var dt = last === null ? 0 : Math.min(now - last, 100); last = now;   // clamp after a background tab
-      t += dt;
-      if (t >= DUR) { t = 0; pos++; paint(); }
-      ring(t / DUR);
-      raf = requestAnimationFrame(frame);
-    }
-    function go(steps) { pos += steps; paint(); }
-
-    wheel.addEventListener('click', function (e) {
-      var b = e.target.closest('.svc-node'); if (!b) return;
-      var d = dist(+b.dataset.slot, slotOf()); if (d) go(d);
-      setStopped(true);   // the visitor took control
-    });
-    host.querySelector('.svc-ctrl').addEventListener('click', function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      if (b.hasAttribute('data-pause')) { setStopped(!stopped); return; }
-      go(+b.dataset.go); setStopped(true);
-    });
-    host.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') hover = true; });
-    host.addEventListener('pointerleave', function () { hover = false; run(); });
-    // Keyboard focus pauses; focus that comes from a tap or click does not
-    host.addEventListener('focusin', function (e) {
-      var kb = true; try { kb = e.target.matches(':focus-visible'); } catch (x) {}
-      focused = kb;
-    });
-    host.addEventListener('focusout', function (e) { if (!host.contains(e.relatedTarget)) { focused = false; run(); } });
-    // Any deliberate click/Enter is the visitor acting, so it ends the focus pause (lets Play resume)
-    host.addEventListener('click', function () { focused = false; run(); }, true);
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (ens) { seen = ens[0].isIntersecting; run(); }, { threshold: 0.35 }).observe(host);
-    } else seen = true;
-    if (phone.addEventListener) phone.addEventListener('change', layout); else phone.addListener(layout);
-    var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(layout, 120); });
-
-    layout();
-    setStopped(stopped);
   }
 
   /* ---------- Milestone video player ---------- */
   (function () {
     var host = $('milestoneVideos'); if (!host) return;
     var allG = visible(Store.get('fazal_gallery'));
-    function firstImg(g) { var m = (g.media || []).filter(function (x) { return x.type !== 'video'; })[0]; return m ? thumbSrc(m.src) : ''; }
+    function firstImg(g) { var m = (g.media || []).filter(function (x) { return x.type !== 'video'; })[0]; return m ? Util.imageUrl(m.src) : ''; }
     // Cover = a local photo from this event, or from another event sharing the same video.
     // The Google Drive thumbnail often fails to load, so it is only a last resort.
     function localPhotoFor(g, src) {
@@ -611,18 +497,46 @@
         return { kind: 'image', src: m.src, caption: m.caption || '' };
       }).filter(function (m) { return m.kind === 'image' || (m.embed && m.embed.type !== 'none'); });
     }
+    // What he was there as: the coloured band of his badge
+    function roleOf(g) {
+      var r = String(g.role || ''), first = r.split(/\s*[\/&,]\s*/)[0].trim();
+      if (/organi|host/i.test(r)) return { k: 'org', t: 'Organizer' };
+      if (/speak|presenter|panel|moderat|keynote|judge|mentor|guest/i.test(r)) return { k: 'spk', t: /speak/i.test(r) ? 'Speaker' : first };
+      return { k: 'rep', t: /represent/i.test(r) || !first ? 'Representative' : first };
+    }
+    // X Space talks are screenshots, not rooms: they become ticket rows under "On air"
+    // An X Space: marked so in the data (format "space"), or a Speaker entry with no place at all
+    function onAir(g) { return g.format === 'space' || (g.category === 'Speaker' && !clean(g.location)); }
+    var air = [];
+    gallery.forEach(function (g, gi) { if (!g.hideCard && onAir(g)) air.push({ g: g, gi: gi }); });
+    var airHost = $('onAir');
+    if (airHost && air.length) {
+      airHost.innerHTML = air.map(function (o, n) {
+        var t = noEmoji(o.g.title).replace(/\s+—\s+/, ', ');
+        return '<article class="ticket" data-reveal style="--ry:36px; --rt:.75s">' +
+          '<div class="ticket__stub"><p class="ticket__month kicker">Space</p><p class="ticket__day">' + (n < 9 ? '0' : '') + (n + 1) + '</p></div>' +
+          '<div class="ticket__main"><div class="ticket__place"><h4 class="ticket__city">' + esc(t) + '</h4>' +
+          '<p class="ticket__venue body-text"><span>' + esc(o.g.role || 'Speaker') + '</span><i class="ticket__dot"></i><span>X Space</span></p></div>' +
+          '<button type="button" class="pill pill--solid" data-gi="' + o.gi + '"><span class="pill__label">See the session</span><span class="chip">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></div>' +
+          '<i class="ticket__perf"></i><i class="ticket__notch ticket__notch--top"></i><i class="ticket__notch ticket__notch--bottom"></i></article>';
+      }).join('');
+    } else if ($('onAirWrap')) $('onAirWrap').style.display = 'none';
+
     grid.innerHTML = gallery.map(function (g, gi) {
-      if (g.hideCard) return '';
+      if (g.hideCard || onAir(g)) return '';
       var media = mediaOf(g), imgs = media.filter(function (m) { return m.kind === 'image'; }), nv = media.length - imgs.length;
       var cover = imgs.length ? imgTag(imgs[0].src, '') : '';
       if (!cover) { var v = media.filter(function (m) { return m.kind === 'video'; })[0]; var ps = v && Util.videoPoster(v.embed); if (ps) cover = '<img src="' + esc(ps) + '" alt="" loading="lazy" onerror="this.remove()">'; }
       var counts = (imgs.length ? '<span>' + LI.image + imgs.length + '</span>' : '') + (nv ? '<span>' + LI.play + nv + '</span>' : '');
       var meta = [g.category === 'Milestone' ? '' : g.category, clean(g.date)].filter(Boolean).join(', ');
-      return '<button type="button" class="ev" data-gi="' + gi + '" data-cat="' + esc(g.category) + '" data-role="' + esc((g.role || '').toLowerCase()) + '">' +
+      var ro = roleOf(g);
+      return '<button type="button" class="ev ev--' + ro.k + '" data-gi="' + gi + '" data-cat="' + esc(g.category) + '" data-role="' + esc((g.role || '').toLowerCase()) + '">' +
+        '<span class="ev-slot" aria-hidden="true"></span><span class="ev-band">' + ro.t + '</span>' +
         '<span class="ev-cover">' + cover + (g.milestone ? '<span class="ev-mile">Milestone</span>' : '') + '<span class="ev-count">' + counts + '</span></span>' +
-        (meta ? '<span class="ev-meta">' + esc(meta) + '</span>' : '') +
+        '<span class="ev-body">' + (meta ? '<span class="ev-meta">' + esc(meta) + '</span>' : '') +
         '<h3>' + esc(noEmoji(g.title).replace(/\s+—\s+/, ', ')) + '</h3>' +
-        '<span class="ev-role">' + esc([g.role, g.location].filter(Boolean).join(', ').replace(/\s*\/\s*/g, ' and ')) + '</span></button>';
+        '<span class="ev-role">' + esc(clean(g.location) || 'Pakistan') + '</span></span></button>';
     }).join('');
 
     // Portrait phone screenshots (Spaces, AMAs) show whole instead of cropped.
@@ -633,7 +547,7 @@
 
     if (filtersEl) {
       var cats = ['All'];
-      gallery.forEach(function (g) { if (!g.hideCard && g.category && cats.indexOf(g.category) < 0) cats.push(g.category); });
+      gallery.forEach(function (g) { if (!g.hideCard && !onAir(g) && g.category && cats.indexOf(g.category) < 0) cats.push(g.category); });
       if (cats.length < 3) filtersEl.style.display = 'none';
       filtersEl.innerHTML = cats.map(function (f, i) {
         return '<button class="filter-btn' + (i ? '' : ' active') + '" aria-pressed="' + (i ? 'false' : 'true') + '" data-filter="' + esc(f) + '">' + esc(f === 'All' ? 'All events' : f) + '</button>';
@@ -684,6 +598,7 @@
     }
     function step(d) { if (curMedia.length) { curIdx = (curIdx + d + curMedia.length) % curMedia.length; renderStage(); } }
     grid.addEventListener('click', function (e) { var c = e.target.closest('.ev'); if (c) openLightbox(+c.dataset.gi); });
+    if (airHost) airHost.addEventListener('click', function (e) { var c = e.target.closest('[data-gi]'); if (c) openLightbox(+c.dataset.gi); });
     openEventByTitle = function (title) {
       for (var i = 0; i < gallery.length; i++) if (gallery[i].title === title) { openLightbox(i); return; }
     };
@@ -775,6 +690,8 @@
         (a.closest('li') || a).style.display = hidden ? 'none' : '';
       });
     });
+    var learn = $('learn');
+    if (learn) learn.style.display = ['content', 'community', 'affiliates', 'social'].every(function (id) { var el = $(id); return !el || el.style.display === 'none'; }) ? 'none' : '';
     var blocks = Store.get('fazal_blocks') || {};
     document.querySelectorAll('[data-block]').forEach(function (el) { if (blocks[el.getAttribute('data-block')] === false) el.style.display = 'none'; });
   })();
@@ -788,9 +705,17 @@
     var onScreen = new Set();
     var dio = new IntersectionObserver(function (ens) {
       ens.forEach(function (en) { if (en.isIntersecting) onScreen.add(en.target); else onScreen.delete(en.target); });
-      dock.classList.toggle('away', onScreen.size > 0);
+      inSight = onScreen.size > 0; sync();
     }, { threshold: 0.15 });
     [$('contact'), document.querySelector('footer'), $('hero')].forEach(function (el) { if (el) dio.observe(el); });
+    // On a phone it also steps aside while the visitor scrolls down (reading), so it never sits on the
+    // page's own buttons, and comes back on any scroll up.
+    var inSight = false, down = false, lastY = window.scrollY, phone = matchMedia('(max-width: 700px)');
+    function sync() { dock.classList.toggle('away', inSight || (phone.matches && down)); }
+    window.addEventListener('scroll', function () {
+      var y = window.scrollY, d = y - lastY; if (Math.abs(d) < 6) return;
+      down = d > 0; lastY = y; sync();
+    }, { passive: true });
   }
 
   /* ---------- Motion (GSAP). Everything is visible without it. ----------
@@ -803,49 +728,182 @@
     }, { rootMargin: margin || '0px 0px -10% 0px' });
     io.observe(el);
   }
+  /* ---------- Reveals (no library) ----------
+     [data-apparait] blocks rise once, [data-reveal] rows and [data-words]
+     titles arrive word by word. Reduced motion: shown at once. */
+  (function () {
+    document.querySelectorAll('[data-words]').forEach(function (el) {
+      var words = el.textContent.trim().split(/\s+/); el.textContent = '';
+      el.setAttribute('aria-label', words.join(' '));
+      words.forEach(function (w, i) {
+        var sp = document.createElement('span'); sp.className = 'w'; sp.setAttribute('aria-hidden', 'true'); sp.textContent = w;
+        sp.style.setProperty('--wd', (i * 0.08).toFixed(2) + 's');
+        el.appendChild(sp); if (i < words.length - 1) el.appendChild(document.createTextNode(' '));
+      });
+      el.setAttribute('data-reveal', ''); el.style.setProperty('--ry', '0px');
+    });
+    var els = document.querySelectorAll('[data-apparait], [data-reveal]');
+    /* Blocks are only hidden once this runs: if the script is late or fails, the page stays readable. */
+    if (!reduceMotion && 'IntersectionObserver' in window) document.documentElement.classList.add('rv');
+    function show(el) { el.classList.add(el.hasAttribute('data-apparait') ? 'vu' : 'is-in'); }
+    if (reduceMotion || !('IntersectionObserver' in window)) { els.forEach(show); return; }
+    var io = new IntersectionObserver(function (ens) {
+      ens.forEach(function (en) { if (en.isIntersecting) { show(en.target); io.unobserve(en.target); } });
+    }, { rootMargin: '0px 0px -60px 0px' });
+    els.forEach(function (el) { io.observe(el); });
+  })();
+
+  /* ---------- Case figures roll into place ----------
+     Each digit is a 0-9 column masked to one line; it slides to its value in 2s,
+     120ms after the previous digit, once 30% of the figure is seen. */
+  (function () {
+    var rollers = document.querySelectorAll('.roller');
+    rollers.forEach(function (r) {
+      var shown = r.dataset.shown || r.dataset.value, suf = r.querySelector('.suf');
+      shown.split('').forEach(function (ch) {
+        var dg = document.createElement('span');
+        if (/\d/.test(ch)) { dg.className = 'dg'; dg.innerHTML = '<span class="col">' + '0123456789'.split('').map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</span>'; dg.dataset.d = ch; }
+        else { dg.className = 'sep'; dg.textContent = ch; }
+        r.insertBefore(dg, suf);
+      });
+    });
+    function roll(r) { r.querySelectorAll('.dg').forEach(function (dg, i) { var c = dg.firstChild; c.style.transitionDelay = (i * 120) + 'ms'; c.style.transform = 'translateY(' + (-dg.dataset.d) + 'em)'; }); }
+    if (reduceMotion || !('IntersectionObserver' in window)) { rollers.forEach(function (r) { r.classList.add('now'); roll(r); }); return; }
+    var io = new IntersectionObserver(function (ens) { ens.forEach(function (en) { if (en.isIntersecting) { roll(en.target); io.unobserve(en.target); } }); }, { threshold: 0.3 });
+    rollers.forEach(function (r) { io.observe(r); });
+  })();
+
+  /* ---------- The pass on its lanyard ----------
+     A Verlet rope of three links hangs the pass from the top of its strap: gravity,
+     damping .986, 18 solver passes at a fixed 1/60s step. Grab the card, pull it
+     within the rope's reach, let go: it is thrown at .55 of the hand's speed, swings
+     and settles; a spring turns it back to face you. On load it drops and swings
+     once. Stops computing when it rests. Reduced motion: it simply hangs. */
+  (function () {
+    var pass = $('pass'), card = pass && pass.querySelector('.pass-card');
+    if (!pass || !card || reduceMotion) return;
+    var N = 4, P = [], O = [], L = 0, seg = 0, dragging = false, grab = null, raf = 0, last = 0, acc = 0;
+    var spin = 0, spinV = 0, hist = [];
+    var DT = 1 / 60, G = 2600, DAMP = 0.986, ITER = 18;
+    function measure() {
+      pass.style.transform = ''; card.style.transform = '';
+      var pr = pass.getBoundingClientRect(), cr = card.getBoundingClientRect();
+      L = Math.max(60, (cr.top + cr.height * 0.42) - pr.top); seg = L / (N - 1);
+    }
+    function reset(angle) {
+      P = []; O = [];
+      for (var i = 0; i < N; i++) { var d = seg * i; P.push({ x: Math.sin(angle) * d, y: Math.cos(angle) * d }); O.push({ x: P[i].x, y: P[i].y }); }
+    }
+    function step() {
+      for (var i = 1; i < N; i++) {
+        if (dragging && i === N - 1) continue;
+        var p = P[i], o = O[i], vx = (p.x - o.x) * DAMP, vy = (p.y - o.y) * DAMP;
+        o.x = p.x; o.y = p.y; p.x += vx; p.y += vy + G * DT * DT;
+      }
+      for (var k = 0; k < ITER; k++) {
+        P[0].x = 0; P[0].y = 0;
+        for (var j = 0; j < N - 1; j++) {
+          var a = P[j], b = P[j + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1e-4, diff = (d - seg) / d;
+          var wa = j === 0 ? 0 : 0.5, wb = (dragging && j + 1 === N - 1) ? 0 : 0.5, sum = wa + wb || 1;
+          a.x += dx * diff * (wa / sum); a.y += dy * diff * (wa / sum);
+          b.x -= dx * diff * (wb / sum); b.y -= dy * diff * (wb / sum);
+        }
+      }
+      // the card turns back to face the viewer (spring), pushed by its sideways speed
+      var e = P[N - 1], vxEnd = (e.x - O[N - 1].x) / DT;
+      spinV += (-spin * 90 - spinV * 9 + (dragging ? 0 : vxEnd * 0.6)) * DT; spin += spinV * DT;
+      spin = Math.max(-38, Math.min(38, spin));
+    }
+    function paint() {
+      var e = P[N - 1], b = P[N - 2], ang = Math.atan2(e.x, e.y), len = Math.sqrt(e.x * e.x + e.y * e.y);
+      var tilt = Math.atan2(e.x - b.x, e.y - b.y) - ang;
+      pass.style.transform = 'translateY(' + (len - L).toFixed(2) + 'px) rotate(' + (-ang).toFixed(4) + 'rad)';
+      card.style.transform = 'perspective(900px) rotate(' + (-tilt * 0.6).toFixed(4) + 'rad) rotateY(' + spin.toFixed(2) + 'deg)';
+    }
+    function resting() {
+      if (dragging) return false;
+      for (var i = 1; i < N; i++) if (Math.abs(P[i].x - O[i].x) > 0.02 || Math.abs(P[i].y - O[i].y) > 0.02) return false;
+      return Math.abs(P[N - 1].x) < 0.3 && Math.abs(spin) < 0.05 && Math.abs(spinV) < 0.05;
+    }
+    function frame(now) {
+      acc += Math.min(0.1, (now - (last || now)) / 1000); last = now;
+      while (acc >= DT) { step(); acc -= DT; }
+      paint();
+      if (resting()) { raf = 0; last = 0; acc = 0; reset(0); spin = spinV = 0; paint(); return; }
+      raf = requestAnimationFrame(frame);
+    }
+    function wake() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
+    function local(ev) {
+      var r = pass.parentNode.getBoundingClientRect(), pr = pass.offsetLeft + pass.offsetWidth / 2;
+      return { x: ev.clientX - r.left - pr, y: ev.clientY - r.top - pass.offsetTop };
+    }
+    card.style.touchAction = matchMedia("(pointer: coarse)").matches ? "pan-y" : "none";
+    card.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      var m = local(ev), e = P[N - 1];
+      dragging = true; grab = { x: e.x - m.x, y: e.y - m.y }; hist = [{ x: m.x, y: m.y, t: performance.now() }];
+      card.setPointerCapture(ev.pointerId); pass.classList.add('held'); wake();
+    });
+    card.addEventListener('pointermove', function (ev) {
+      if (!dragging) return;
+      var m = local(ev), e = P[N - 1], tx = m.x + grab.x, ty = m.y + grab.y;
+      // within the rope's reach: never past its length, never above the strap's top
+      var d = Math.sqrt(tx * tx + ty * ty), max = L * 1.06;
+      if (d > max) { tx *= max / d; ty *= max / d; }
+      ty = Math.max(ty, L * 0.25);
+      O[N - 1].x = e.x; O[N - 1].y = e.y; e.x = tx; e.y = ty;
+      hist.push({ x: m.x, y: m.y, t: performance.now() }); if (hist.length > 5) hist.shift();
+    });
+    function release(ev) {
+      if (!dragging) return;
+      dragging = false; pass.classList.remove('held');
+      var a = hist[0], b = hist[hist.length - 1], dt = Math.max(16, b.t - a.t) / 1000;
+      var vx = (b.x - a.x) / dt * 0.55, vy = (b.y - a.y) / dt * 0.55, e = P[N - 1];
+      O[N - 1].x = e.x - vx * DT; O[N - 1].y = e.y - vy * DT;
+      try { card.releasePointerCapture(ev.pointerId); } catch (x) {}
+      wake();
+    }
+    card.addEventListener('pointerup', release);
+    card.addEventListener('pointercancel', release);
+    // keyboard: arrows give it a push
+    pass.setAttribute('tabindex', '0'); pass.setAttribute('role', 'img');
+    pass.setAttribute('aria-label', 'Fazal Elahi’s event pass: growth lead, KOL and crypto YouTuber, Pakistan. Use the arrow keys to swing it.');
+    pass.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault(); var e = P[N - 1]; O[N - 1].x = e.x + (ev.key === 'ArrowLeft' ? 9 : -9); wake();
+    });
+    function start() { measure(); reset(0.32); wake(); }   // drops in tilted and swings once to rest
+    var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { measure(); reset(0); paint(); }, 150); });
+    if (document.readyState === 'complete') start(); else window.addEventListener('load', start, { once: true });
+  })();
+
+  // Keep a short last word from sitting alone on its line: join the last two words with a no-break space
+  // (text-wrap: pretty does this in Chrome only).
+  (function () {
+    var sel = 'main p, main h3, main li, footer p, main dd';
+    document.querySelectorAll(sel).forEach(function (el) {
+      if (el.closest('[data-check-ignore], .roller, .marquee')) return;
+      var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), last = null, n;
+      while ((n = w.nextNode())) if (/\S/.test(n.nodeValue)) last = n;
+      if (!last) return;
+      last.nodeValue = last.nodeValue.replace(/(\S{1,14}) +(\S{1,12}\s*)$/, '$1\u00A0$2');
+    });
+  })();
+
   function startMotion() {
     if (!window.gsap) return;
     if (window.Flip) gsap.registerPlugin(Flip);
     var mm = gsap.matchMedia();
     mm.add('(prefers-reduced-motion: no-preference)', function () {
-      // Figures count up once, the first time the band is on screen
-      var counters = document.querySelectorAll('[data-count]');
-      var band = $('statsGrid');
-      if (counters.length && band && band.getBoundingClientRect().top > window.innerHeight) {
-        var jobs = [];
-        counters.forEach(function (el) {
-          var raw = el.dataset.count, num = parseFloat(raw.replace(/[^0-9.]/g, ''));
-          if (isNaN(num) || num < 10) return;
-          var pre = raw.match(/^[^0-9]*/)[0], suf = raw.replace(/^[^0-9]*[0-9.,]+/, ''), comma = raw.indexOf(',') > -1;
-          jobs.push({ el: el, num: num, fmt: function (v) { return pre + (comma ? v.toLocaleString('en-US') : v) + suf; } });
-        });
-        jobs.forEach(function (j) { j.el.textContent = j.fmt(0); });
-        whenSeen(band, function () {
-          jobs.forEach(function (j) {
-            var o = { v: 0 };
-            gsap.to(o, { v: j.num, duration: 1.4, ease: 'power2.out', onUpdate: function () { j.el.textContent = j.fmt(Math.round(o.v)); } });
-          });
-        });
-      }
       // Network wall: faces arrive in one wave from the middle
       var wall = $('ntWall');
       if (wall && wall.children.length && wall.getBoundingClientRect().top > window.innerHeight) {
         var chips = gsap.utils.toArray(wall.children);
         gsap.set(chips, { autoAlpha: 0, scale: 0.8 });
         whenSeen(wall, function () {
-          gsap.to(chips, { autoAlpha: 1, scale: 1, duration: 0.5, ease: 'power3.out', stagger: { amount: 0.7, grid: 'auto', from: 'center' } });
+          gsap.to(chips, { autoAlpha: 1, scale: 1, duration: 0.5, ease: 'power3.out', stagger: { amount: 0.5, grid: 'auto', from: 'center' } });
         });
       }
-    });
-    // On desktop the pass follows the pointer a little, like a badge on a lanyard
-    mm.add('(prefers-reduced-motion: no-preference) and (hover: hover) and (min-width: 901px)', function () {
-      var pass = $('pass'), hero = $('hero'); if (!pass || !hero) return;
-      gsap.set(pass, { transformOrigin: '50% 0%' });
-      var rot = gsap.quickTo(pass, 'rotation', { duration: 0.8, ease: 'power3.out' });
-      function move(e) { var r = hero.getBoundingClientRect(); rot(((e.clientX - r.left) / r.width - 0.5) * 5); }
-      function leave() { rot(0); }
-      hero.addEventListener('pointermove', move); hero.addEventListener('pointerleave', leave);
-      return function () { hero.removeEventListener('pointermove', move); hero.removeEventListener('pointerleave', leave); };
     });
   }
   function idle(fn) { (window.requestIdleCallback || function (f) { setTimeout(f, 200); })(fn, { timeout: 1500 }); }
