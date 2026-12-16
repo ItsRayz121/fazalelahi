@@ -6,3 +6,8 @@ Fazal Elahi Events/
 .git
 README.md
 schema.sql
+
+# Design working files, not part of the site
+.stir/
+NOTES.md
+DESIGN.md

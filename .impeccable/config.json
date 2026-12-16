@@ -26,6 +26,15 @@
         ],
         "createdAt": "2026-11-29T14:44:24.663Z",
         "reason": "Claude: flagged elements are the lanyard strap and the pass stage, which hang flush from the top edge by design (same object as the public hero)"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-16T04:52:56.231Z",
+        "reason": "Claude: #ntMPhoto is the network modal's photo; render.js sets its src when a face is opened, it is never shown empty"
       }
     ]
   }
